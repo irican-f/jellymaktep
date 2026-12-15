@@ -1,0 +1,104 @@
+# Push a tag like v1.0.0 (matching <JellyMaktepVersion> in the csproj) to publish a release:
+# builds the zip, attaches it to a GitHub release, and adds the version to manifest.json on main.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  PLUGIN_GUID: 5b0f3c7e-2a4d-4e19-9c61-8d3e7f1a2b45
+  TARGET_ABI: 12.1.0.0
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check the tag matches the csproj version
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          CSPROJ=$(grep -oPm1 '(?<=<JellyMaktepVersion>)[^<]+' src/JellyMaktep/JellyMaktep.csproj)
+          if [ "$TAG" != "$CSPROJ" ]; then
+            echo "::error::Tag v$TAG does not match JellyMaktepVersion $CSPROJ"
+            exit 1
+          fi
+          echo "version=$CSPROJ.0" >> "$GITHUB_OUTPUT"
+
+      - run: dotnet test tests/JellyMaktep.Tests/JellyMaktep.Tests.csproj -c Release
+      - run: dotnet publish src/JellyMaktep/JellyMaktep.csproj -c Release -o publish
+
+      - name: Package
+        id: zip
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          mkdir release
+          cp publish/JellyMaktep.dll release/
+          cat > release/meta.json <<EOF
+          {
+            "category": "General",
+            "changelog": "",
+            "description": "Personal reviews for Cine Maktep: a private 1-10 score and comment per movie or series.",
+            "guid": "${PLUGIN_GUID}",
+            "name": "JellyMaktep",
+            "overview": "Personal reviews for Cine Maktep",
+            "owner": "irican-f",
+            "targetAbi": "${TARGET_ABI}",
+            "timestamp": "${TIMESTAMP}",
+            "version": "${VERSION}",
+            "status": "Active",
+            "autoUpdate": true,
+            "assemblies": ["JellyMaktep.dll"]
+          }
+          EOF
+          ZIP="JellyMaktep-${VERSION}.zip"
+          (cd release && zip -r "../$ZIP" .)
+          echo "name=$ZIP" >> "$GITHUB_OUTPUT"
+          echo "checksum=$(md5sum "$ZIP" | awk '{print toupper($1)}')" >> "$GITHUB_OUTPUT"
+          echo "timestamp=$TIMESTAMP" >> "$GITHUB_OUTPUT"
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "${{ steps.zip.outputs.name }}" --title "$GITHUB_REF_NAME" --generate-notes
+
+      - name: Add the version to manifest.json
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          CHECKSUM: ${{ steps.zip.outputs.checksum }}
+          TIMESTAMP: ${{ steps.zip.outputs.timestamp }}
+          URL: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ steps.zip.outputs.name }}
+        run: |
+          git fetch --depth=1 origin main
+          git checkout -B main origin/main
+          python3 - <<'EOF'
+          import json, os
+          with open("manifest.json") as f:
+              manifest = json.load(f)
+          versions = [v for v in manifest[0]["versions"] if v["version"] != os.environ["VERSION"]]
+          versions.insert(0, {
+              "version": os.environ["VERSION"],
+              "changelog": "See https://github.com/irican-f/jellymaktep/releases",
+              "targetAbi": os.environ["TARGET_ABI"],
+              "sourceUrl": os.environ["URL"],
+              "checksum": os.environ["CHECKSUM"],
+              "timestamp": os.environ["TIMESTAMP"],
+          })
+          manifest[0]["versions"] = versions
+          with open("manifest.json", "w") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "manifest: $VERSION"
+          git push origin main

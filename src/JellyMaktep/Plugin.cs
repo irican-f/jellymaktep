@@ -1,0 +1,36 @@
+using JellyMaktep.Reviews;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Common.Plugins;
+using MediaBrowser.Controller;
+using MediaBrowser.Controller.Plugins;
+using MediaBrowser.Model.Plugins;
+using MediaBrowser.Model.Serialization;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace JellyMaktep;
+
+/// <summary>JellyMaktep: personal reviews for Cine Maktep (later friends and settings sync).</summary>
+public class Plugin : BasePlugin<BasePluginConfiguration>
+{
+    public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
+        : base(applicationPaths, xmlSerializer)
+    {
+    }
+
+    public override string Name => "JellyMaktep";
+
+    public override string Description => "Personal reviews for Cine Maktep: a private 1-10 score and comment per movie or series.";
+
+    public override Guid Id => Guid.Parse("5b0f3c7e-2a4d-4e19-9c61-8d3e7f1a2b45");
+}
+
+/// <summary>Registers the review store as a singleton so the file lock is shared by every request.</summary>
+public class ServiceRegistrator : IPluginServiceRegistrator
+{
+    public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
+    {
+        // Outside the plugin's own folder, which Jellyfin replaces on update.
+        serviceCollection.AddSingleton(sp => new ReviewStore(Path.Combine(
+            sp.GetRequiredService<IApplicationPaths>().PluginConfigurationsPath, "JellyMaktep", "reviews")));
+    }
+}

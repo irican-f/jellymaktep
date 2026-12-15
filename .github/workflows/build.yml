@@ -1,0 +1,24 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/JellyMaktep.Tests/JellyMaktep.Tests.csproj -c Release
+      - run: dotnet publish src/JellyMaktep/JellyMaktep.csproj -c Release -o publish
+      - uses: actions/upload-artifact@v6
+        with:
+          name: JellyMaktep
+          path: publish/JellyMaktep.dll
