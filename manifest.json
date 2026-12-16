@@ -2,8 +2,8 @@
   {
     "guid": "5b0f3c7e-2a4d-4e19-9c61-8d3e7f1a2b45",
     "name": "JellyMaktep",
-    "overview": "Personal reviews for Cine Maktep",
-    "description": "Personal reviews for Cine Maktep: a private 1-10 score and comment per movie or series.",
+    "overview": "Reviews, notifications, messages and friends for Cine Maktep",
+    "description": "Server side of Cine Maktep: personal reviews (1-10 score and comment), a notification bus with admin messages (inbox, popup, home banner), friends and their ratings, per-user preferences, a library lookup for external lists, and a scheduled task that enables Moonbase rating sources for every user.",
     "owner": "irican-f",
     "category": "General",
     "versions": []
