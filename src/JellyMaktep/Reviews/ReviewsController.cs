@@ -5,6 +5,7 @@ using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Data;
+using JellyMaktep.Friends;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
@@ -31,9 +32,11 @@ public sealed class ReviewsController : ControllerBase
     private readonly IUserManager _userManager;
     private readonly IUserDataManager _userDataManager;
     private readonly IDtoService _dtoService;
+    private readonly FriendStore _friends;
 
-    public ReviewsController(ReviewStore store, ILibraryManager libraryManager, IUserManager userManager, IUserDataManager userDataManager, IDtoService dtoService)
+    public ReviewsController(ReviewStore store, ILibraryManager libraryManager, IUserManager userManager, IUserDataManager userDataManager, IDtoService dtoService, FriendStore friends)
     {
+        _friends = friends;
         _dtoService = dtoService;
         _store = store;
         _libraryManager = libraryManager;
@@ -158,6 +161,8 @@ public sealed class ReviewsController : ControllerBase
     /// <summary>
     /// Jellyfin's GET /Items for the caller, plus reviewFilter=rated|unrated and sortBy=MyScore
     /// (my rated titles by score, ties by SortName, then the unrated ones by SortName).
+    /// reviewsOf=&lt;userId&gt; (myself or a friend): only the titles that user rated and I can access too,
+    /// sortable by TheirScore or DateRated (ties by SortName) besides Jellyfin's sorts.
     /// Lists take repeated keys or comma separated values (pipe for genres, tags, officialRatings, studios).
     /// </summary>
     [HttpGet("/JellyMaktep/Items")]
@@ -196,7 +201,8 @@ public sealed class ReviewsController : ControllerBase
         [FromQuery] string[]? enableImageTypes,
         [FromQuery] bool? enableImages = true,
         [FromQuery] bool enableTotalRecordCount = true,
-        [FromQuery] string? reviewFilter = null)
+        [FromQuery] string? reviewFilter = null,
+        [FromQuery] Guid? reviewsOf = null)
     {
         if (CurrentUser() is not { } user)
         {
@@ -212,9 +218,23 @@ public sealed class ReviewsController : ControllerBase
         {
             var sortNames = List(sortBy, ',');
             var orders = Enums<SortOrder>(sortOrder);
-            var myScoreAt = sortNames.FindIndex(n => string.Equals(n, "MyScore", StringComparison.OrdinalIgnoreCase));
-            var myScoreDescending = myScoreAt < 0 || (myScoreAt < orders.Length ? orders[myScoreAt] : orders.FirstOrDefault(SortOrder.Descending)) == SortOrder.Descending;
-            var orderBy = sortNames.Where(n => !string.Equals(n, "MyScore", StringComparison.OrdinalIgnoreCase)).Select(Enum.Parse<ItemSortBy>).ToArray();
+            // Sorts done here, not by Jellyfin: the first one given wins, the others are Jellyfin's.
+            string[] custom = ["MyScore", "TheirScore", "DateRated"];
+            bool IsCustom(string n) => custom.Contains(n, StringComparer.OrdinalIgnoreCase);
+            var customAt = sortNames.FindIndex(IsCustom);
+            var customName = customAt < 0 ? null : custom.First(c => string.Equals(c, sortNames[customAt], StringComparison.OrdinalIgnoreCase));
+            var myScoreAt = customName == "MyScore" ? customAt : -1;
+            var customDescending = customAt < 0 || (customAt < orders.Length ? orders[customAt] : orders.FirstOrDefault(SortOrder.Descending)) == SortOrder.Descending;
+            var orderBy = sortNames.Where(n => !IsCustom(n)).Select(Enum.Parse<ItemSortBy>).ToArray();
+            if (customName is "TheirScore" or "DateRated" && reviewsOf == null)
+            {
+                return BadRequest("sortBy TheirScore and DateRated need reviewsOf.");
+            }
+
+            if (reviewsOf != null && (reviewFilter != null || myScoreAt >= 0))
+            {
+                return BadRequest("reviewsOf does not combine with reviewFilter or sortBy MyScore.");
+            }
             var orderByWithOrders = orderBy.Select((by, i) => (by, i < orders.Length ? orders[i] : orders.FirstOrDefault(SortOrder.Ascending))).ToArray();
 
             var dtoOptions = new DtoOptions { Fields = Enums<ItemFields>(fields), EnableImages = enableImages ?? true };
@@ -284,6 +304,42 @@ public sealed class ReviewsController : ControllerBase
                 return q;
             }
 
+            if (reviewsOf is { } ownerId)
+            {
+                var owner = _friends.CanSee(user.Id, ownerId, DateTime.UtcNow) ? _userManager.GetUserById(ownerId) : null;
+                if (owner == null)
+                {
+                    return _userManager.GetUserById(ownerId) == null ? NotFound() : Forbid();
+                }
+
+                var theirs = _store.ListShared(owner.Id, new ItemLookup(_libraryManager, owner), new ItemLookup(_libraryManager, user))
+                    .ToDictionary(x => x.Item.Id, x => x.Review);
+                if (theirs.Count == 0)
+                {
+                    return new QueryResult<BaseItemDto>(startIndex, 0, []);
+                }
+
+                var q = Query();
+                q.ItemIds = theirs.Keys.ToArray();
+                q.Recursive = true;
+                if (customName == null)
+                {
+                    q.OrderBy = orderByWithOrders;
+                    q.StartIndex = startIndex;
+                    q.Limit = limit;
+                    var result = folder.GetItems(q);
+                    return new QueryResult<BaseItemDto>(startIndex, result.TotalRecordCount, _dtoService.GetBaseItemDtos(result.Items, dtoOptions, user));
+                }
+
+                // At most one item per review: sorted and paged here.
+                var found = folder.GetItems(q).Items;
+                var sorted = customName == "TheirScore"
+                    ? MyScoreOrder.Rated(found, i => theirs[i.Id].Score, i => i.SortName, customDescending)
+                    : MyScoreOrder.Rated(found, i => theirs[i.Id].UpdatedAt, i => i.SortName, customDescending);
+                var theirPage = sorted.Skip(startIndex ?? 0).Take(limit ?? int.MaxValue).ToList();
+                return new QueryResult<BaseItemDto>(startIndex, sorted.Count, _dtoService.GetBaseItemDtos(theirPage, dtoOptions, user));
+            }
+
             var reviews = reviewFilter == null && myScoreAt < 0
                 ? []
                 : _store.List(user.Id, new ItemLookup(_libraryManager, user));
@@ -321,7 +377,7 @@ public sealed class ReviewsController : ControllerBase
             ratedQuery.ItemIds = rated;
             var ratedItems = rated.Length == 0
                 ? []
-                : MyScoreOrder.Rated(folder.GetItems(ratedQuery).Items, i => scores[i.Id], i => i.SortName, myScoreDescending);
+                : MyScoreOrder.Rated(folder.GetItems(ratedQuery).Items, i => scores[i.Id], i => i.SortName, customDescending);
             var (ratedSkip, ratedTake, unratedStart, unratedLimit) = MyScoreOrder.Window(ratedItems.Count, start, limit);
             var page = ratedItems.Skip(ratedSkip).Take(ratedTake).ToList();
             var total = ratedItems.Count;
@@ -398,39 +454,47 @@ public sealed class ReviewsController : ControllerBase
         data.Rating = score;
         _userDataManager.SaveUserData(user, item, data, UserDataSaveReason.UpdateUserRating, CancellationToken.None);
     }
+}
 
-    /// <summary>Movies and series visible to one user.</summary>
-    private sealed class ItemLookup(ILibraryManager libraryManager, User user) : IItemLookup
+/// <summary>Movies and series visible to one user.</summary>
+public sealed class ItemLookup(ILibraryManager libraryManager, User user) : IItemLookup
+{
+    public LibraryItem? Get(Guid itemId)
     {
-        public LibraryItem? Get(Guid itemId)
-        {
-            var item = libraryManager.GetItemById(itemId);
-            return item is (Movie or Series) && item.IsVisibleStandalone(user) ? Map(item) : null;
-        }
-
-        public LibraryItem? FindByKey(string key, string itemType)
-        {
-            var parts = key.Split(':', 2);
-            var provider = parts[0] switch { "tmdb" => "Tmdb", "imdb" => "Imdb", _ => null };
-            if (provider == null || parts.Length < 2)
-            {
-                return null;
-            }
-
-            var query = new InternalItemsQuery(user)
-            {
-                IncludeItemTypes = [itemType == "Series" ? BaseItemKind.Series : BaseItemKind.Movie],
-                Recursive = true,
-                HasAnyProviderId = new Dictionary<string, string> { [provider] = parts[1] },
-            };
-
-            // The query already applies the user's library access.
-            return libraryManager.GetItemList(query).Where(i => i.IsVisibleStandalone(user)).Select(Map).FirstOrDefault();
-        }
-
-        private static LibraryItem Map(BaseItem item) =>
-            new(item.Id, item is Series ? "Series" : "Movie", item.Name ?? string.Empty, item.ProviderIds ?? new Dictionary<string, string>());
+        var item = libraryManager.GetItemById(itemId);
+        return item is (Movie or Series) && item.IsVisibleStandalone(user) ? Map(item) : null;
     }
+
+    public LibraryItem? FindByKey(string key, string itemType)
+    {
+        var parts = key.Split(':', 2);
+        var provider = parts[0] switch { "tmdb" => "Tmdb", "imdb" => "Imdb", _ => null };
+        if (provider == null || parts.Length < 2)
+        {
+            return null;
+        }
+
+        var query = new InternalItemsQuery(user)
+        {
+            IncludeItemTypes = [itemType == "Series" ? BaseItemKind.Series : BaseItemKind.Movie],
+            Recursive = true,
+            HasAnyProviderId = new Dictionary<string, string> { [provider] = parts[1] },
+        };
+
+        // The query already applies the user's library access.
+        return libraryManager.GetItemList(query).Where(i => i.IsVisibleStandalone(user)).Select(Map).FirstOrDefault();
+    }
+
+    /// <summary>Every movie and series the user can access, in one query.</summary>
+    public List<LibraryItem> All() =>
+        libraryManager.GetItemList(new InternalItemsQuery(user)
+        {
+            IncludeItemTypes = [BaseItemKind.Movie, BaseItemKind.Series],
+            Recursive = true,
+        }).Select(Map).ToList();
+
+    private static LibraryItem Map(BaseItem item) =>
+        new(item.Id, item is Series ? "Series" : "Movie", item.Name ?? string.Empty, item.ProviderIds ?? new Dictionary<string, string>());
 }
 
 public sealed class ReviewInput

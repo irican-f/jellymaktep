@@ -12,6 +12,8 @@ public static class NotificationTypes
     public const string JellyBotReady = "jellybot.ready";
     public const string LibraryNew = "library.new";
     public const string Message = "message";
+    public const string FriendRequest = "friend.request";
+    public const string FriendAccepted = "friend.accepted";
 }
 
 /// <summary>One notification for one user. Only structured fields: the app writes the text.</summary>
@@ -39,9 +41,12 @@ public sealed class Notification
 
     public int? Count { get; set; }
 
-    /// <summary>What the notification is about: the series for episodes, else the item.</summary>
+    /// <summary>The other user, for friend notifications.</summary>
+    public Guid? UserId { get; set; }
+
+    /// <summary>What the notification is about: the series for episodes, else the item, else the other user.</summary>
     [JsonIgnore]
-    public Guid? Key => SeriesId ?? ItemId;
+    public Guid? Key => SeriesId ?? ItemId ?? UserId;
 }
 
 /// <summary>An admin message (Moonbase's model): shown to its audience between its start and end.</summary>
@@ -170,10 +175,11 @@ public sealed record FeedItem(
     string? Color = null,
     string? Delivery = null,
     string? ActionLabel = null,
-    string? ActionUrl = null)
+    string? ActionUrl = null,
+    Guid? UserId = null)
 {
     public static FeedItem From(Notification n) =>
-        new(n.Id, n.Type, n.Date, n.Read, n.ItemId, n.SeriesId, n.Name, n.Kind, n.SeasonNumber, n.EpisodeNumbers, n.Count);
+        new(n.Id, n.Type, n.Date, n.Read, n.ItemId, n.SeriesId, n.Name, n.Kind, n.SeasonNumber, n.EpisodeNumbers, n.Count, UserId: n.UserId);
 
     public static FeedItem From(ServerMessage m, bool read) =>
         new(m.Id, NotificationTypes.Message, m.FeedDate, read, Title: m.Title, Body: m.Body, Color: m.Color,
@@ -302,6 +308,21 @@ public sealed class NotificationStore
                 .ToList();
             Save(userId, state);
             return state.Items.Count(n => !n.Read) + visibleIds.Count(id => !state.ReadMessageIds.Contains(id));
+        }
+    }
+
+    /// <summary>Marks read the user's notifications about <paramref name="key"/> (for friends: the other user's id).</summary>
+    public void MarkReadByKey(Guid userId, Guid key)
+    {
+        lock (_gate)
+        {
+            var state = Load(userId);
+            var unread = state.Items.Where(n => n.Key == key && !n.Read).ToList();
+            unread.ForEach(n => n.Read = true);
+            if (unread.Count > 0)
+            {
+                Save(userId, state);
+            }
         }
     }
 

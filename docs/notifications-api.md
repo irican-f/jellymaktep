@@ -21,12 +21,13 @@ Ported from Moonbase's notification centre (GPL-3). Verified live on Jellyfin 12
 | Field | Type | Present for | Meaning |
 |---|---|---|---|
 | `Id` | string | all | Notification id, or the message id for `message` |
-| `Type` | string | all | `jellybot.ready`, `library.new`, `message` (unknown types may appear later: show a generic row or skip) |
+| `Type` | string | all | `jellybot.ready`, `library.new`, `message`, `friend.request`, `friend.accepted` (unknown types may appear later: show a generic row or skip) |
 | `Date` | date | all | When it entered the feed (a message: its creation, or its start if later) |
 | `Read` | bool | all | Read state for the caller |
 | `ItemId` | guid | notifications | The title to open: movie id; for episodes the id JellyBot sent (episode or series), for `library.new` episodes the series id |
 | `SeriesId` | guid | episodes | Series id |
-| `Name` | string | notifications | Movie or series name (data for the OS notification, not a sentence) |
+| `Name` | string | notifications | Movie or series name (data for the OS notification, not a sentence); for `friend.*` the other user's name |
+| `UserId` | guid | `friend.*` | The other user (see [friends-api.md](friends-api.md)) |
 | `Kind` | string | notifications | `Movie`, `SeasonComplete`, `NewEpisodes` (JellyBot's kinds); `Summary` for a `library.new` burst |
 | `SeasonNumber` | int | episodes | When all episodes are in one season |
 | `EpisodeNumbers` | int[] | episodes | Sorted episode numbers of that season |
@@ -122,7 +123,7 @@ the stored value.
   unknown user, `401`/`403` without an admin token or API key.
 - The plugin missing gives `404` on this route: JellyBot keeps its own storage then.
 
-**One notification per title.** The title key is `SeriesId`, else `ItemId`. When a notification with the
+**One notification per title.** The title key is `SeriesId`, else `ItemId` (else `UserId`, for friend notifications). When a notification with the
 same key arrived for the user less than 24 h ago:
 
 | Already there | New one | Result |

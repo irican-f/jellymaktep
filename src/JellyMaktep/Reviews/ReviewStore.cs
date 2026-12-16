@@ -164,6 +164,13 @@ public sealed class ReviewStore
         }
     }
 
+    /// <summary>
+    /// The owner's reviews as another user may see them: titles the owner can access (resolved with
+    /// <paramref name="ownerLookup"/>) that the viewer can access too.
+    /// </summary>
+    public List<(Review Review, LibraryItem Item)> ListShared(Guid ownerId, IItemLookup ownerLookup, IItemLookup viewerLookup) =>
+        List(ownerId, ownerLookup).Where(x => viewerLookup.Get(x.Item.Id) != null).ToList();
+
     /// <summary>The item id hint first, then the provider key among movies/series of the same type.</summary>
     internal static LibraryItem? Resolve(Review review, IItemLookup lookup)
     {
@@ -225,7 +232,8 @@ public sealed class ReviewStore
 /// </summary>
 public static class MyScoreOrder
 {
-    public static List<T> Rated<T>(IEnumerable<T> items, Func<T, int> score, Func<T, string?> sortName, bool descending)
+    /// <summary>By the key (a score, a date), ties by sort name.</summary>
+    public static List<T> Rated<T, TKey>(IEnumerable<T> items, Func<T, TKey> score, Func<T, string?> sortName, bool descending)
     {
         var byScore = descending ? items.OrderByDescending(score) : items.OrderBy(score);
         return byScore.ThenBy(i => sortName(i) ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToList();
