@@ -34,8 +34,9 @@ never told), `received` (they asked me).
 `200` `[{ "UserId", "Name", "PrimaryImageTag"?, "State" }]`, by name, at most 20.
 
 - `name` is trimmed and needs **at least 2 characters** (`400` otherwise): no listing of everyone.
-- Case-insensitive substring of the user name. Only users that are **enabled** and **not hidden from the login
-  screen**, never the caller. Friends are included with `State: "friend"`.
+- Case-insensitive substring of the user name. Only **enabled** users, never the caller. Users hidden from the
+  login screen are found too: that setting protects a public server's login page, not friendships within it.
+  Friends are included with `State: "friend"`.
 - Nothing else about a user is returned.
 
 ### Actions
@@ -50,7 +51,7 @@ never told), `received` (they asked me).
 
 **Request** (`POST …/Requests/{userId}`):
 
-- `400` to oneself; `404` unknown, disabled or hidden user (the same users Search finds).
+- `400` to oneself; `404` unknown or disabled user (the same users Search finds).
 - New request: `State: "sent"`, and the other user gets a `friend.request` notification.
 - Already sent (or still pending): `State: "sent"`, nothing sent again (idempotent).
 - Already friends: `State: "friend"`.

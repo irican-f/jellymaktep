@@ -58,7 +58,7 @@ public sealed class FriendsController : ControllerBase
         return new FriendsDto(Cards(lists.Friends), Cards(lists.Received), Cards(lists.Sent));
     }
 
-    /// <summary>Users I could befriend: enabled, shown on the login screen, not me; name contains the text.</summary>
+    /// <summary>Users I could befriend: enabled, not me; name contains the text.</summary>
     [HttpGet("Friends/Search")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -256,7 +256,9 @@ public sealed class FriendsController : ControllerBase
 
     private ActionResult OwnerError(Guid userId) => _userManager.GetUserById(userId) == null ? NotFound() : Forbid();
 
-    private static bool IsFindable(User u) => !u.HasPermission(PermissionKind.IsDisabled) && !u.HasPermission(PermissionKind.IsHidden);
+    // "Hidden from the login screen" protects the login page of a public server, not friendships within it:
+    // ignored here, or nobody on such a server could be found.
+    private static bool IsFindable(User u) => !u.HasPermission(PermissionKind.IsDisabled);
 
     private void Notify(Guid to, string type, User from) =>
         _center.Send(to, new Notification { Type = type, UserId = from.Id, Name = from.Username });
