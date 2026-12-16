@@ -9,7 +9,7 @@ case-insensitively. Every endpoint acts as the calling user.
 
 ## Types
 
-`UserCard`: `{ "UserId", "Name", "PrimaryImageTag"?, "Since" }`. `PrimaryImageTag` is omitted when the user has
+`UserCard`: `{ "UserId", "Name", "PrimaryImageTag"?, "Since", "RatingCount"? }`. `RatingCount` is only on `Friends` entries: the ratings of that friend the caller can see (same number as the profile). `PrimaryImageTag` is omitted when the user has
 no avatar; the image is Jellyfin's user image (`/UserImage?userId=<UserId>&tag=<PrimaryImageTag>`).
 
 `State` (lower case): `none`, `friend`, `sent` (I asked them; **also a request they declined**: the sender is

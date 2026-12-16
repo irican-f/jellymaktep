@@ -55,7 +55,7 @@ public sealed class FriendsController : ControllerBase
         }
 
         var lists = _friends.Lists(me.Id, DateTime.UtcNow);
-        return new FriendsDto(Cards(lists.Friends), Cards(lists.Received), Cards(lists.Sent));
+        return new FriendsDto(Cards(lists.Friends, me), Cards(lists.Received), Cards(lists.Sent));
     }
 
     /// <summary>Users I could befriend: enabled, not me; name contains the text.</summary>
@@ -263,10 +263,13 @@ public sealed class FriendsController : ControllerBase
     private void Notify(Guid to, string type, User from) =>
         _center.Send(to, new Notification { Type = type, UserId = from.Id, Name = from.Username });
 
-    private List<UserCardDto> Cards(List<FriendEntry> entries) => entries
+    /// <param name="countFor">Friends only: also count the ratings this viewer can see, as on the profile.</param>
+    // ponytail: one shared-reviews pass per friend; fine for one server's group, cache if friend lists grow large.
+    private List<UserCardDto> Cards(List<FriendEntry> entries, User? countFor = null) => entries
         .Select(e => (User: _userManager.GetUserById(e.UserId), e.Since))
         .Where(x => x.User != null)
-        .Select(x => new UserCardDto(x.User!.Id, x.User.Username, ImageTag(x.User), x.Since))
+        .Select(x => new UserCardDto(
+            x.User!.Id, x.User.Username, ImageTag(x.User), x.Since, countFor == null ? null : SharedReviews(x.User, countFor).Count))
         .ToList();
 
     private UserStateDto State(User u, Relation relation) =>
@@ -282,7 +285,7 @@ public sealed class FriendsController : ControllerBase
     }
 }
 
-public sealed record UserCardDto(Guid UserId, string Name, string? PrimaryImageTag, DateTime Since);
+public sealed record UserCardDto(Guid UserId, string Name, string? PrimaryImageTag, DateTime Since, int? RatingCount = null);
 
 public sealed record FriendsDto(IReadOnlyList<UserCardDto> Friends, IReadOnlyList<UserCardDto> Received, IReadOnlyList<UserCardDto> Sent);
 

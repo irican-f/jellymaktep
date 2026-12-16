@@ -5,7 +5,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <JellyMaktepVersion>1.0.1</JellyMaktepVersion>
+    <JellyMaktepVersion>1.0.2</JellyMaktepVersion>
     <Version>$(JellyMaktepVersion)</Version>
     <AssemblyVersion>$(JellyMaktepVersion).0</AssemblyVersion>
     <FileVersion>$(JellyMaktepVersion).0</FileVersion>
