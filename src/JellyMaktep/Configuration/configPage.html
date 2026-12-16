@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<!-- Messages tab ported from Moonbase (Moonfin-Client/Plugin, Jellyfin/backend/Pages/configPage.html), GPL-3.0. -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>JellyMaktep</title>
+</head>
+<body>
+<div id="JellyMaktepConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-textarea">
+    <div data-role="content">
+        <div class="content-primary">
+            <div class="verticalSection">
+                <h2 class="sectionTitle">Messages</h2>
+                <div class="fieldDescription" style="margin-bottom:0.8em;">
+                    Write news, updates or warnings for your users. Cine Maktep shows them in the notification
+                    inbox; users who were offline still see them later.
+                </div>
+
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="MessageTitle">Title</label>
+                    <input type="text" id="MessageTitle" is="emby-input" maxlength="120" placeholder="Server maintenance on Saturday" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="MessageBody" style="display:block;">Message</label>
+                    <textarea id="MessageBody" is="emby-textarea" class="emby-textarea emby-input" rows="10" maxlength="2000" style="resize:vertical;" placeholder="Write your message here."></textarea>
+                    <div class="fieldDescription">Formatting uses Markdown (CommonMark). Images are not shown.</div>
+                </div>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="MessageColor">Colour</label>
+                    <select is="emby-select" id="MessageColor">
+                        <option value="white">White</option>
+                        <option value="green">Green</option>
+                        <option value="blue">Blue</option>
+                        <option value="yellow">Yellow</option>
+                        <option value="red">Red</option>
+                    </select>
+                </div>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="MessageDelivery">How to show it</label>
+                    <select is="emby-select" id="MessageDelivery">
+                        <option value="inbox">Add it to the inbox</option>
+                        <option value="popup">Open it in the app, once</option>
+                    </select>
+                    <div class="fieldDescription">Inbox adds it to the unread count. Open makes it come up on its own, once per user.</div>
+                </div>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="MessageAudience">Who sees it</label>
+                    <select is="emby-select" id="MessageAudience">
+                        <option value="all">Everyone</option>
+                        <option value="users">Only the users I pick</option>
+                        <option value="admins">Only admins</option>
+                    </select>
+                </div>
+                <div class="selectContainer" id="MessageTargetsRow" style="display:none;">
+                    <label class="selectLabel" for="MessageTargets">Users</label>
+                    <select is="emby-select" id="MessageTargets" multiple size="6"></select>
+                    <div class="fieldDescription">Hold Ctrl or Cmd to pick more than one.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="MessageStart">Show from (optional)</label>
+                    <input type="datetime-local" id="MessageStart" is="emby-input" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="MessageEnd">Hide after (optional)</label>
+                    <input type="datetime-local" id="MessageEnd" is="emby-input" />
+                    <div class="fieldDescription">Messages past this date are deleted on the next save.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="MessageActionLabel">Button text (optional)</label>
+                    <input type="text" id="MessageActionLabel" is="emby-input" maxlength="40" placeholder="Read more" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="MessageActionUrl">Button link (optional)</label>
+                    <input type="text" id="MessageActionUrl" is="emby-input" placeholder="https://example.com/news" />
+                    <div class="fieldDescription">http:// or https:// only. A link needs a button text, and a button text needs a link.</div>
+                </div>
+                <div style="display:flex;gap:0.6em;margin-top:0.8em;">
+                    <button is="emby-button" type="button" id="MessageSaveBtn" class="raised button-submit"><span>Save Message</span></button>
+                    <button is="emby-button" type="button" id="MessageResetBtn" class="raised" style="display:none;"><span>Cancel Edit</span></button>
+                </div>
+                <div id="MessageSaveResult" class="fieldDescription" style="margin-top:0.8em;"></div>
+            </div>
+
+            <div class="verticalSection">
+                <h2 class="sectionTitle">Saved Messages</h2>
+                <div class="fieldDescription" style="margin-bottom:0.8em;">Shown in this order. Up to 50 are kept, then the oldest are dropped.</div>
+                <div id="MessagesList"></div>
+            </div>
+
+            <div class="verticalSection">
+                <h2 class="sectionTitle">Broadcast Message</h2>
+                <div class="fieldDescription" style="margin-bottom:0.8em;">A quick message to everyone, opened in the app. It is saved with the messages above.</div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="BroadcastMessageText">Message</label>
+                    <input type="text" id="BroadcastMessageText" is="emby-input" maxlength="500" />
+                </div>
+                <button is="emby-button" type="button" id="BroadcastMessageBtn" class="raised"><span>Send Message</span></button>
+            </div>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var page = document.querySelector('#JellyMaktepConfigPage');
+            var editingId = null;
+            var messages = [];
+            var colors = { white: '#e8eaed', green: '#4caf6d', blue: '#4a9ee0', yellow: '#e0b040', red: '#e05260' };
+
+            function $(id) { return page.querySelector('#' + id); }
+
+            function call(type, path, body) {
+                return ApiClient.ajax({
+                    type: type,
+                    url: ApiClient.getUrl('JellyMaktep/' + path),
+                    data: body ? JSON.stringify(body) : undefined,
+                    contentType: 'application/json',
+                    dataType: type === 'GET' || (type === 'POST' && path !== 'Admin/Messages/Order') ? 'json' : undefined
+                });
+            }
+
+            function say(text, error) {
+                var result = $('MessageSaveResult');
+                result.textContent = text || '';
+                result.style.color = error ? '#d9534f' : '';
+            }
+
+            function esc(value) {
+                var div = document.createElement('div');
+                div.textContent = value == null ? '' : String(value);
+                return div.innerHTML;
+            }
+
+            // The date inputs are in the admin's time zone; the server stores UTC.
+            function toInput(utc) {
+                if (!utc) { return ''; }
+                var d = new Date(utc);
+                var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+                return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+            }
+
+            function fromInput(value) { return value ? new Date(value).toISOString() : null; }
+
+            function toggleTargets() { $('MessageTargetsRow').style.display = $('MessageAudience').value === 'users' ? '' : 'none'; }
+
+            function reset() {
+                editingId = null;
+                ['MessageTitle', 'MessageBody', 'MessageStart', 'MessageEnd', 'MessageActionLabel', 'MessageActionUrl'].forEach(function (id) { $(id).value = ''; });
+                $('MessageColor').value = 'white';
+                $('MessageDelivery').value = 'inbox';
+                $('MessageAudience').value = 'all';
+                Array.prototype.forEach.call($('MessageTargets').options, function (o) { o.selected = false; });
+                $('MessageSaveBtn').querySelector('span').textContent = 'Save Message';
+                $('MessageResetBtn').style.display = 'none';
+                toggleTargets();
+            }
+
+            function edit(m) {
+                editingId = m.Id;
+                $('MessageTitle').value = m.Title || '';
+                $('MessageBody').value = m.Body || '';
+                $('MessageColor').value = m.Color || 'white';
+                $('MessageDelivery').value = m.Delivery || 'inbox';
+                $('MessageAudience').value = m.Audience || 'all';
+                $('MessageStart').value = toInput(m.StartUtc);
+                $('MessageEnd').value = toInput(m.EndUtc);
+                $('MessageActionLabel').value = m.ActionLabel || '';
+                $('MessageActionUrl').value = m.ActionUrl || '';
+                var targets = (m.TargetUserIds || []).map(function (id) { return String(id).replace(/-/g, '').toLowerCase(); });
+                Array.prototype.forEach.call($('MessageTargets').options, function (o) {
+                    o.selected = targets.indexOf(o.value.replace(/-/g, '').toLowerCase()) !== -1;
+                });
+                $('MessageSaveBtn').querySelector('span').textContent = 'Update Message';
+                $('MessageResetBtn').style.display = '';
+                toggleTargets();
+                $('MessageTitle').focus();
+            }
+
+            function render() {
+                var list = $('MessagesList');
+                if (messages.length === 0) {
+                    list.innerHTML = '<div class="fieldDescription">No messages yet.</div>';
+                    return;
+                }
+
+                list.innerHTML = messages.map(function (m, i) {
+                    var when = [m.StartUtc ? 'from ' + new Date(m.StartUtc).toLocaleString() : '', m.EndUtc ? 'until ' + new Date(m.EndUtc).toLocaleString() : ''].join(' ');
+                    return '<div class="listItem" style="border-left:4px solid ' + (colors[m.Color] || colors.white) + ';padding-left:0.6em;margin-bottom:0.4em;">'
+                        + '<div class="listItemBody"><h3 class="listItemBodyText">' + esc(m.Title || '(no title)') + '</h3>'
+                        + '<div class="listItemBodyText secondary">' + esc((m.Body || '').slice(0, 140)) + '</div>'
+                        + '<div class="listItemBodyText secondary">' + esc(m.Delivery === 'popup' ? 'Opens in app' : 'Inbox') + ' · ' + esc(m.Audience) + ' ' + esc(when) + '</div></div>'
+                        + '<button is="paper-icon-button-light" type="button" data-act="up" data-i="' + i + '" title="Up"><span class="material-icons arrow_upward"></span></button>'
+                        + '<button is="paper-icon-button-light" type="button" data-act="down" data-i="' + i + '" title="Down"><span class="material-icons arrow_downward"></span></button>'
+                        + '<button is="paper-icon-button-light" type="button" data-act="edit" data-i="' + i + '" title="Edit"><span class="material-icons edit"></span></button>'
+                        + '<button is="paper-icon-button-light" type="button" data-act="delete" data-i="' + i + '" title="Delete"><span class="material-icons delete"></span></button>'
+                        + '</div>';
+                }).join('');
+            }
+
+            function load() {
+                return call('GET', 'Admin/Messages').then(function (data) {
+                    messages = (data && data.Items) || [];
+                    render();
+                });
+            }
+
+            function move(i, delta) {
+                var j = i + delta;
+                if (j < 0 || j >= messages.length) { return; }
+                var ids = messages.map(function (m) { return m.Id; });
+                var id = ids[i];
+                ids[i] = ids[j];
+                ids[j] = id;
+                call('POST', 'Admin/Messages/Order', { Ids: ids }).then(load);
+            }
+
+            $('MessagesList').addEventListener('click', function (e) {
+                var button = e.target.closest('button[data-act]');
+                if (!button) { return; }
+                var i = parseInt(button.getAttribute('data-i'), 10);
+                var act = button.getAttribute('data-act');
+                if (act === 'up') { move(i, -1); }
+                if (act === 'down') { move(i, 1); }
+                if (act === 'edit') { edit(messages[i]); }
+                if (act === 'delete') { call('DELETE', 'Admin/Messages/' + messages[i].Id).then(load); }
+            });
+
+            $('MessageAudience').addEventListener('change', toggleTargets);
+            $('MessageResetBtn').addEventListener('click', function () { reset(); say(''); });
+
+            $('MessageSaveBtn').addEventListener('click', function () {
+                var body = {
+                    Id: editingId || '',
+                    Title: $('MessageTitle').value,
+                    Body: $('MessageBody').value,
+                    Color: $('MessageColor').value,
+                    Delivery: $('MessageDelivery').value,
+                    Audience: $('MessageAudience').value,
+                    TargetUserIds: Array.prototype.filter.call($('MessageTargets').options, function (o) { return o.selected; }).map(function (o) { return o.value; }),
+                    StartUtc: fromInput($('MessageStart').value),
+                    EndUtc: fromInput($('MessageEnd').value),
+                    ActionLabel: $('MessageActionLabel').value || null,
+                    ActionUrl: $('MessageActionUrl').value || null
+                };
+                call('POST', 'Admin/Messages', body).then(function () {
+                    reset();
+                    say('Saved.');
+                    return load();
+                }, function () { say('Not saved: a title or a body is required.', true); });
+            });
+
+            $('BroadcastMessageBtn').addEventListener('click', function () {
+                var text = $('BroadcastMessageText').value;
+                if (!text.trim()) { return; }
+                call('POST', 'Admin/Broadcast', { Message: text }).then(function () {
+                    $('BroadcastMessageText').value = '';
+                    return load();
+                });
+            });
+
+            page.addEventListener('pageshow', function () {
+                ApiClient.getUsers().then(function (users) {
+                    $('MessageTargets').innerHTML = (users || []).map(function (u) {
+                        return '<option value="' + esc(u.Id) + '">' + esc(u.Name) + '</option>';
+                    }).join('');
+                });
+                reset();
+                load();
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

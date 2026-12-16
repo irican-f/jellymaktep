@@ -1,5 +1,5 @@
 # jellymaktep
-JellyMaktep: Jellyfin 12 plugin for Cine Maktep (personal reviews, later friends and settings sync)
+JellyMaktep: Jellyfin 12 plugin for Cine Maktep (personal reviews, notification bus, later friends and settings sync)
 
 ## Install
 
@@ -28,6 +28,13 @@ Reviews live in `<config>/plugins/configurations/JellyMaktep/reviews/<userId>.js
 title's TMDB id (else IMDb id, else item id), so they survive a file replacement. Saving also sets
 the user's Jellyfin `Rating` to the score (Jellyfin derives `Likes` from it: true from 7); deleting
 clears it. The comment never leaves the plugin.
+
+## Notifications
+
+One feed per user (server messages, JellyBot "ready", new titles), with read state on the server and a
+live signal over Jellyfin's websocket. Admin messages are written in Dashboard → Plugins → JellyMaktep.
+Contract: [docs/notifications-api.md](docs/notifications-api.md). Ported from
+[Moonbase](https://github.com/Moonfin-Client/Plugin) (GPL-3).
 
 ## Build
 
