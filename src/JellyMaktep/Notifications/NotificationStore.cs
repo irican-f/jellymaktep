@@ -57,6 +57,7 @@ public sealed class ServerMessage
     public const int MaxTitleLength = 120;
     public const string DeliveryInbox = "inbox";
     public const string DeliveryPopup = "popup";
+    public const string DeliveryBanner = "banner";
     public const string AudienceAll = "all";
     public const string AudienceUsers = "users";
     public const string AudienceAdmins = "admins";
@@ -75,6 +76,13 @@ public sealed class ServerMessage
     public string? ActionLabel { get; set; }
 
     public string? ActionUrl { get; set; }
+
+    /// <summary>A title the button opens in the app; replaces ActionUrl.</summary>
+    public Guid? ItemId { get; set; }
+
+    /// <summary>The title's name, filled only in the admin list (never stored).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ItemName { get; set; }
 
     public DateTime? StartUtc { get; set; }
 
@@ -108,7 +116,7 @@ public sealed class ServerMessage
         Title = Truncate(Title?.Trim() ?? string.Empty, MaxTitleLength);
         Body = Truncate(Body?.Trim() ?? string.Empty, MaxBodyLength);
         Color = Colors.Contains(Color) ? Color : "white";
-        Delivery = Delivery == DeliveryPopup ? DeliveryPopup : DeliveryInbox;
+        Delivery = Delivery is DeliveryPopup or DeliveryBanner ? Delivery : DeliveryInbox;
         Audience = Audience is AudienceUsers or AudienceAdmins ? Audience : AudienceAll;
         TargetUserIds = Audience != AudienceUsers
             ? new List<string>()
@@ -116,8 +124,15 @@ public sealed class ServerMessage
         ActionLabel = string.IsNullOrWhiteSpace(ActionLabel) ? null : Truncate(ActionLabel.Trim(), 40);
         ActionUrl = Uri.TryCreate(ActionUrl?.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri.ToString() : null;
 
-        // A link needs a label and a label needs a link.
-        if (ActionUrl == null || ActionLabel == null)
+        ItemName = null;
+        ItemId = ItemId == Guid.Empty ? null : ItemId;
+
+        // One button: a title (label optional) wins over a link; a link needs a label and a label needs a link.
+        if (ItemId != null)
+        {
+            ActionUrl = null;
+        }
+        else if (ActionUrl == null || ActionLabel == null)
         {
             ActionUrl = null;
             ActionLabel = null;
@@ -181,8 +196,8 @@ public sealed record FeedItem(
     public static FeedItem From(Notification n) =>
         new(n.Id, n.Type, n.Date, n.Read, n.ItemId, n.SeriesId, n.Name, n.Kind, n.SeasonNumber, n.EpisodeNumbers, n.Count, UserId: n.UserId);
 
-    public static FeedItem From(ServerMessage m, bool read) =>
-        new(m.Id, NotificationTypes.Message, m.FeedDate, read, Title: m.Title, Body: m.Body, Color: m.Color,
+    public static FeedItem From(ServerMessage m, bool read, Guid? itemId) =>
+        new(m.Id, NotificationTypes.Message, m.FeedDate, read, itemId, Title: m.Title, Body: m.Body, Color: m.Color,
             Delivery: m.Delivery, ActionLabel: m.ActionLabel, ActionUrl: m.ActionUrl);
 }
 
@@ -261,8 +276,11 @@ public sealed class NotificationStore
         }
     }
 
-    /// <summary>The caller's notifications and the server messages visible to them, newest first.</summary>
-    public FeedPage Feed(Guid userId, bool isAdmin, DateTime now, string? after, string? before, int limit)
+    /// <summary>
+    /// The caller's notifications and the server messages visible to them, newest first.
+    /// A message's ItemId is kept only when <paramref name="canSee"/> says the caller can see that item.
+    /// </summary>
+    public FeedPage Feed(Guid userId, bool isAdmin, DateTime now, string? after, string? before, int limit, Func<Guid, bool>? canSee = null)
     {
         if (!TryParseCursor(after, out var afterTicks) || !TryParseCursor(before, out var beforeTicks))
         {
@@ -274,7 +292,7 @@ public sealed class NotificationStore
             var state = Load(userId);
             var all = state.Items.Select(FeedItem.From)
                 .Concat(LoadMessages().Where(m => m.IsVisibleTo(userId, isAdmin, now))
-                    .Select(m => FeedItem.From(m, state.ReadMessageIds.Contains(m.Id))))
+                    .Select(m => FeedItem.From(m, state.ReadMessageIds.Contains(m.Id), m.ItemId is { } id && canSee?.Invoke(id) == true ? id : null)))
                 .OrderByDescending(i => i.Date)
                 .ToList();
             var matching = all

@@ -27,12 +27,14 @@ public sealed partial class NotificationsController : ControllerBase
     private readonly NotificationStore _store;
     private readonly NotificationCenter _center;
     private readonly IUserManager _userManager;
+    private readonly ILibraryManager _libraryManager;
 
-    public NotificationsController(NotificationStore store, NotificationCenter center, IUserManager userManager)
+    public NotificationsController(NotificationStore store, NotificationCenter center, IUserManager userManager, ILibraryManager libraryManager)
     {
         _store = store;
         _center = center;
         _userManager = userManager;
+        _libraryManager = libraryManager;
     }
 
     /// <summary>My feed, newest first: my notifications and the server messages active for me.</summary>
@@ -53,7 +55,9 @@ public sealed partial class NotificationsController : ControllerBase
 
         try
         {
-            return _store.Feed(user.Id, IsAdmin(user), DateTime.UtcNow, after, before, limit);
+            // IsVisibleStandalone also checks library access; a deleted item is null.
+            return _store.Feed(user.Id, IsAdmin(user), DateTime.UtcNow, after, before, limit,
+                id => _libraryManager.GetItemById(id)?.IsVisibleStandalone(user) == true);
         }
         catch (FormatException e)
         {
@@ -128,7 +132,16 @@ public sealed partial class NotificationsController : ControllerBase
     [HttpGet("Admin/Messages")]
     [Authorize(Policy = "RequiresElevation")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public ActionResult<MessagesResult> GetMessages() => new MessagesResult(_store.Messages());
+    public ActionResult<MessagesResult> GetMessages()
+    {
+        var messages = _store.Messages();
+        foreach (var m in messages.Where(m => m.ItemId != null))
+        {
+            m.ItemName = _libraryManager.GetItemById(m.ItemId!.Value)?.Name;
+        }
+
+        return new MessagesResult(messages);
+    }
 
     /// <summary>Creates a message, or replaces the one with the same Id.</summary>
     [HttpPost("Admin/Messages")]

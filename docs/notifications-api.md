@@ -24,7 +24,7 @@ Ported from Moonbase's notification centre (GPL-3). Verified live on Jellyfin 12
 | `Type` | string | all | `jellybot.ready`, `library.new`, `message`, `friend.request`, `friend.accepted` (unknown types may appear later: show a generic row or skip) |
 | `Date` | date | all | When it entered the feed (a message: its creation, or its start if later) |
 | `Read` | bool | all | Read state for the caller |
-| `ItemId` | guid | notifications | The title to open: movie id; for episodes the id JellyBot sent (episode or series), for `library.new` episodes the series id |
+| `ItemId` | guid | notifications, `message` (optional) | The title to open. On a `message`: the admin's title, present only when the caller can see it (library access; omitted for a deleted item). On notifications: movie id; for episodes the id JellyBot sent (episode or series), for `library.new` episodes the series id |
 | `SeriesId` | guid | episodes | Series id |
 | `Name` | string | notifications | Movie or series name (data for the OS notification, not a sentence); for `friend.*` the other user's name |
 | `UserId` | guid | `friend.*` | The other user (see [friends-api.md](friends-api.md)) |
@@ -35,8 +35,8 @@ Ported from Moonbase's notification centre (GPL-3). Verified live on Jellyfin 12
 | `Title` | string | `message` | Admin title (may be empty) |
 | `Body` | string | `message` | Admin text, Markdown (CommonMark, no images), at most 2000 chars |
 | `Color` | string | `message` | `white`, `green`, `blue`, `yellow`, `red` |
-| `Delivery` | string | `message` | `inbox` (counts as unread only) or `popup` (show once, until read) |
-| `ActionLabel`, `ActionUrl` | string | `message`, optional | Link button; both or neither; URL is http(s) |
+| `Delivery` | string | `message` | `inbox` (counts as unread only), `popup` (show once, until read) or `banner` (on the home page while active and unread) |
+| `ActionLabel`, `ActionUrl` | string | `message`, optional | Link button; both or neither; URL is http(s). With `ItemId`: no `ActionUrl`, `ActionLabel` optional |
 
 Only `message` rows carry free text. The app writes the text of the others with its own strings.
 
@@ -87,7 +87,7 @@ check holding an older cursor sees it then.
 Marks the given notification or message ids read (unknown ids are ignored), or everything in the feed
 with `All: true`. `200` `{ "UnreadCount": 0 }`.
 
-Dismissing a popup message = marking its id read: it then shows `Read: true` on every device.
+Dismissing a popup or banner message = marking its id read: it then shows `Read: true` on every device.
 
 ### `GET /JellyMaktep/Notifications/Prefs` and `PUT /JellyMaktep/Notifications/Prefs`
 
@@ -146,6 +146,7 @@ same key arrived for the user less than 24 h ago:
   "Delivery": "popup",
   "ActionLabel": "Read more",
   "ActionUrl": "https://example.com/",
+  "ItemId": null,
   "StartUtc": "2026-12-16T20:00:00Z",
   "EndUtc": "2026-12-17T08:00:00Z",
   "Audience": "users",
@@ -159,9 +160,14 @@ same key arrived for the user less than 24 h ago:
 `inbox`, `all`); a non-http(s) link and a label without link are dropped; title max 120, body max 2000.
 Up to 50 messages are kept; ended ones are deleted on the next save.
 
+`Delivery`: `inbox`, `popup` or `banner`. One button: when `ItemId` (a Jellyfin item id) is set, `ActionUrl` is
+dropped on save and `ActionLabel` is optional (the app has its own default); without it, the
+`ActionLabel` + `ActionUrl` pair rule applies. In the feed, `ItemId` is sent only to callers who can see that
+item, checked in-process per message on the server.
+
 | Method | Route | Body | Response |
 |---|---|---|---|
-| GET | `/JellyMaktep/Admin/Messages` | | `{ "Items": [ServerMessage] }` in display order, scheduled and expired included |
+| GET | `/JellyMaktep/Admin/Messages` | | `{ "Items": [ServerMessage] }` in display order, scheduled and expired included; with `ItemId`, also `ItemName` (omitted when the item no longer exists) |
 | POST | `/JellyMaktep/Admin/Messages` | ServerMessage (no `Id`, or an empty one, creates; an existing `Id` replaces in place) | `200` the saved ServerMessage; `400` when title and body are both empty |
 | POST | `/JellyMaktep/Admin/Messages/Order` | `{ "Ids": [...] }` | `204`; ids left out keep their order after the given ones |
 | DELETE | `/JellyMaktep/Admin/Messages/{id}` | | `204`, or `404` |

@@ -177,6 +177,37 @@ public sealed class NotificationTests : IDisposable
     }
 
     [Fact]
+    public void Banner_delivery_round_trips_and_bad_values_fall_back()
+    {
+        var banner = Save(new ServerMessage { Title = "b", Delivery = "banner" });
+        Assert.Equal("banner", _store.Messages().Single(m => m.Id == banner.Id).Delivery);
+        Assert.Equal("banner", Feed(_alice).Items.Single().Delivery);
+        Assert.Equal(1, Feed(_alice).UnreadCount);
+        Assert.Equal(0, _store.MarkRead(_alice, false, [banner.Id], false, Now));
+        Assert.Equal("inbox", Save(new ServerMessage { Title = "x", Delivery = "Banner" }).Delivery);
+    }
+
+    [Fact]
+    public void An_item_id_drops_the_link_and_keeps_an_optional_label()
+    {
+        var item = Guid.NewGuid();
+        var m = Save(new ServerMessage { Title = "t", ItemId = item, ActionLabel = "Go", ActionUrl = "https://example.com/", ItemName = "stored?" });
+        Assert.Equal((item, "Go", (string?)null, (string?)null), (m.ItemId!.Value, m.ActionLabel, m.ActionUrl, m.ItemName));
+        Assert.Null(Save(new ServerMessage { Title = "t", ItemId = item }).ActionLabel);
+        Assert.Null(Save(new ServerMessage { Title = "t", ItemId = Guid.Empty }).ItemId);
+    }
+
+    [Fact]
+    public void A_message_item_id_reaches_only_callers_who_can_see_it()
+    {
+        var item = Guid.NewGuid();
+        Save(new ServerMessage { Title = "t", ItemId = item, Delivery = "banner" });
+        Assert.Equal(item, _store.Feed(_alice, false, Now, null, null, 50, id => id == item).Items.Single().ItemId);
+        Assert.Null(_store.Feed(_bob, false, Now, null, null, 50, _ => false).Items.Single().ItemId);
+        Assert.Null(Feed(_bob).Items.Single().ItemId);
+    }
+
+    [Fact]
     public void Messages_reorder_and_delete()
     {
         var a = Save(new ServerMessage { Title = "a" });

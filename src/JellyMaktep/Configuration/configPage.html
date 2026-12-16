@@ -40,8 +40,9 @@
                     <select is="emby-select" id="MessageDelivery">
                         <option value="inbox">Add it to the inbox</option>
                         <option value="popup">Open it in the app, once</option>
+                        <option value="banner">Banner on the home page</option>
                     </select>
-                    <div class="fieldDescription">Inbox adds it to the unread count. Open makes it come up on its own, once per user.</div>
+                    <div class="fieldDescription">Inbox adds it to the unread count. Open makes it come up on its own, once per user. Banner stays on the home page until closed.</div>
                 </div>
                 <div class="selectContainer">
                     <label class="selectLabel" for="MessageAudience">Who sees it</label>
@@ -73,6 +74,11 @@
                     <label class="inputLabel inputLabelUnfocused" for="MessageActionUrl">Button link (optional)</label>
                     <input type="text" id="MessageActionUrl" is="emby-input" placeholder="https://example.com/news" />
                     <div class="fieldDescription">http:// or https:// only. A link needs a button text, and a button text needs a link.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="MessageItemId">Title item id (optional)</label>
+                    <input type="text" id="MessageItemId" is="emby-input" placeholder="Jellyfin item id" />
+                    <div class="fieldDescription" id="MessageItemName">The button opens this title in the app, and the link above is dropped. Button text is optional.</div>
                 </div>
                 <div style="display:flex;gap:0.6em;margin-top:0.8em;">
                     <button is="emby-button" type="button" id="MessageSaveBtn" class="raised button-submit"><span>Save Message</span></button>
@@ -144,7 +150,7 @@
 
             function reset() {
                 editingId = null;
-                ['MessageTitle', 'MessageBody', 'MessageStart', 'MessageEnd', 'MessageActionLabel', 'MessageActionUrl'].forEach(function (id) { $(id).value = ''; });
+                ['MessageTitle', 'MessageBody', 'MessageStart', 'MessageEnd', 'MessageActionLabel', 'MessageActionUrl', 'MessageItemId'].forEach(function (id) { $(id).value = ''; });
                 $('MessageColor').value = 'white';
                 $('MessageDelivery').value = 'inbox';
                 $('MessageAudience').value = 'all';
@@ -165,6 +171,7 @@
                 $('MessageEnd').value = toInput(m.EndUtc);
                 $('MessageActionLabel').value = m.ActionLabel || '';
                 $('MessageActionUrl').value = m.ActionUrl || '';
+                $('MessageItemId').value = m.ItemId || '';
                 var targets = (m.TargetUserIds || []).map(function (id) { return String(id).replace(/-/g, '').toLowerCase(); });
                 Array.prototype.forEach.call($('MessageTargets').options, function (o) {
                     o.selected = targets.indexOf(o.value.replace(/-/g, '').toLowerCase()) !== -1;
@@ -187,7 +194,7 @@
                     return '<div class="listItem" style="border-left:4px solid ' + (colors[m.Color] || colors.white) + ';padding-left:0.6em;margin-bottom:0.4em;">'
                         + '<div class="listItemBody"><h3 class="listItemBodyText">' + esc(m.Title || '(no title)') + '</h3>'
                         + '<div class="listItemBodyText secondary">' + esc((m.Body || '').slice(0, 140)) + '</div>'
-                        + '<div class="listItemBodyText secondary">' + esc(m.Delivery === 'popup' ? 'Opens in app' : 'Inbox') + ' · ' + esc(m.Audience) + ' ' + esc(when) + '</div></div>'
+                        + '<div class="listItemBodyText secondary">' + esc(m.Delivery === 'popup' ? 'Opens in app' : m.Delivery === 'banner' ? 'Banner' : 'Inbox') + (m.ItemId ? ' · ' + esc(m.ItemName || 'missing title') : '') + ' · ' + esc(m.Audience) + ' ' + esc(when) + '</div></div>'
                         + '<button is="paper-icon-button-light" type="button" data-act="up" data-i="' + i + '" title="Up"><span class="material-icons arrow_upward"></span></button>'
                         + '<button is="paper-icon-button-light" type="button" data-act="down" data-i="' + i + '" title="Down"><span class="material-icons arrow_downward"></span></button>'
                         + '<button is="paper-icon-button-light" type="button" data-act="edit" data-i="' + i + '" title="Edit"><span class="material-icons edit"></span></button>'
@@ -239,7 +246,8 @@
                     StartUtc: fromInput($('MessageStart').value),
                     EndUtc: fromInput($('MessageEnd').value),
                     ActionLabel: $('MessageActionLabel').value || null,
-                    ActionUrl: $('MessageActionUrl').value || null
+                    ActionUrl: $('MessageActionUrl').value || null,
+                    ItemId: $('MessageItemId').value.trim() || null
                 };
                 call('POST', 'Admin/Messages', body).then(function () {
                     reset();
