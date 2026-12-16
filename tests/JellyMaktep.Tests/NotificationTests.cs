@@ -220,6 +220,17 @@ public sealed class NotificationTests : IDisposable
     }
 
     [Fact]
+    public void Feed_messages_carry_their_list_order()
+    {
+        var a = Save(new ServerMessage { Title = "a" });
+        var b = Save(new ServerMessage { Title = "b" });
+        _store.ReorderMessages([a.Id]);
+        var orders = _store.Feed(_alice, false, Now, null, null, 50).Items.ToDictionary(i => i.Title!, i => i.Order);
+        Assert.Equal(0, orders["a"]);
+        Assert.Equal(1, orders["b"]);
+    }
+
+    [Fact]
     public void New_media_is_off_by_default()
     {
         Assert.False(_store.GetNewMedia(_alice));

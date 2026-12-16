@@ -37,6 +37,7 @@ Ported from Moonbase's notification centre (GPL-3). Verified live on Jellyfin 12
 | `Color` | string | `message` | `white`, `green`, `blue`, `yellow`, `red` |
 | `Delivery` | string | `message` | `inbox` (counts as unread only), `popup` (show once, until read) or `banner` (on the home page while active and unread) |
 | `ActionLabel`, `ActionUrl` | string | `message`, optional | Link button; both or neither; URL is http(s). With `ItemId`: no `ActionUrl`, `ActionLabel` optional |
+| `Order` | int | `message` | Position in the admin list (0 = top, see `Admin/Messages/Order`). Priority: when several popups or banners are active and unread, clients show the lowest `Order` first |
 
 Only `message` rows carry free text. The app writes the text of the others with its own strings.
 

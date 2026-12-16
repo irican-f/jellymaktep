@@ -191,14 +191,16 @@ public sealed record FeedItem(
     string? Delivery = null,
     string? ActionLabel = null,
     string? ActionUrl = null,
-    Guid? UserId = null)
+    Guid? UserId = null,
+    int? Order = null)
 {
     public static FeedItem From(Notification n) =>
         new(n.Id, n.Type, n.Date, n.Read, n.ItemId, n.SeriesId, n.Name, n.Kind, n.SeasonNumber, n.EpisodeNumbers, n.Count, UserId: n.UserId);
 
-    public static FeedItem From(ServerMessage m, bool read, Guid? itemId) =>
+    /// <param name="order">The message's position in the admin list (0 = top): which popup or banner shows first.</param>
+    public static FeedItem From(ServerMessage m, bool read, Guid? itemId, int order) =>
         new(m.Id, NotificationTypes.Message, m.FeedDate, read, itemId, Title: m.Title, Body: m.Body, Color: m.Color,
-            Delivery: m.Delivery, ActionLabel: m.ActionLabel, ActionUrl: m.ActionUrl);
+            Delivery: m.Delivery, ActionLabel: m.ActionLabel, ActionUrl: m.ActionUrl, Order: order);
 }
 
 /// <summary>A page of the feed. <see cref="Cursor"/> is the newest entry of the whole feed; <see cref="NextBefore"/> pages older.</summary>
@@ -291,8 +293,8 @@ public sealed class NotificationStore
         {
             var state = Load(userId);
             var all = state.Items.Select(FeedItem.From)
-                .Concat(LoadMessages().Where(m => m.IsVisibleTo(userId, isAdmin, now))
-                    .Select(m => FeedItem.From(m, state.ReadMessageIds.Contains(m.Id), m.ItemId is { } id && canSee?.Invoke(id) == true ? id : null)))
+                .Concat(LoadMessages().Select((m, order) => (m, order)).Where(x => x.m.IsVisibleTo(userId, isAdmin, now))
+                    .Select(x => FeedItem.From(x.m, state.ReadMessageIds.Contains(x.m.Id), x.m.ItemId is { } id && canSee?.Invoke(id) == true ? id : null, x.order)))
                 .OrderByDescending(i => i.Date)
                 .ToList();
             var matching = all
