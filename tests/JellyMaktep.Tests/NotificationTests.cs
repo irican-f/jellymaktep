@@ -131,6 +131,32 @@ public sealed class NotificationTests : IDisposable
     }
 
     [Fact]
+    public void Book_units_reach_the_feed_and_merge_like_episodes()
+    {
+        var series = Guid.NewGuid();
+        _store.Add(_alice, Books(NotificationTypes.LibraryNew, series, "T04"), Now);
+        _store.Add(_alice, Books(NotificationTypes.LibraryNew, series, "T04", "Ch 43.5"), Now.AddMinutes(5));
+        Assert.Equal(["T04", "Ch 43.5"], Assert.Single(Feed(_alice).Items).BookUnits);
+
+        // JellyBot's own events replace each other, like its episodes.
+        _store.Add(_alice, Books(NotificationTypes.JellyBotReady, series, "T05"), Now.AddMinutes(6));
+        Assert.Equal(["T05"], Assert.Single(Feed(_alice).Items).BookUnits);
+    }
+
+    [Fact]
+    public void Book_units_are_validated()
+    {
+        static string? Error(params string[] units) =>
+            new SendInput { Type = NotificationTypes.JellyBotReady, BookUnits = [.. units] }.Validate();
+
+        Assert.Null(new SendInput { Type = NotificationTypes.JellyBotReady }.Validate());
+        Assert.Null(Error("T04", "Ch 1096"));
+        Assert.NotNull(Error(""));
+        Assert.NotNull(Error(new string('x', 33)));
+        Assert.NotNull(Error(Enumerable.Repeat("T01", 501).ToArray()));
+    }
+
+    [Fact]
     public void Message_audience_start_and_end()
     {
         var everyone = Save(new ServerMessage { Title = "all" });
@@ -268,6 +294,9 @@ public sealed class NotificationTests : IDisposable
 
     private static Notification Ready(Guid itemId, Guid? seriesId = null) =>
         new() { Type = NotificationTypes.JellyBotReady, ItemId = itemId, SeriesId = seriesId, Kind = seriesId == null ? "Movie" : "NewEpisodes" };
+
+    private static Notification Books(string type, Guid itemId, params string[] units) =>
+        new() { Type = type, ItemId = itemId, Kind = "NewBooks", BookUnits = units.ToList(), Count = units.Length };
 
     private static Notification New(Guid seriesId, params int[] episodes) => new()
     {

@@ -41,6 +41,9 @@ public sealed class Notification
 
     public int? Count { get; set; }
 
+    /// <summary>Tomes and chapters that arrived, as labels: "T04", "Ch 1096".</summary>
+    public List<string>? BookUnits { get; set; }
+
     /// <summary>The other user, for friend notifications.</summary>
     public Guid? UserId { get; set; }
 
@@ -192,10 +195,11 @@ public sealed record FeedItem(
     string? ActionLabel = null,
     string? ActionUrl = null,
     Guid? UserId = null,
-    int? Order = null)
+    int? Order = null,
+    IReadOnlyList<string>? BookUnits = null)
 {
     public static FeedItem From(Notification n) =>
-        new(n.Id, n.Type, n.Date, n.Read, n.ItemId, n.SeriesId, n.Name, n.Kind, n.SeasonNumber, n.EpisodeNumbers, n.Count, UserId: n.UserId);
+        new(n.Id, n.Type, n.Date, n.Read, n.ItemId, n.SeriesId, n.Name, n.Kind, n.SeasonNumber, n.EpisodeNumbers, n.Count, UserId: n.UserId, BookUnits: n.BookUnits);
 
     /// <param name="order">The message's position in the admin list (0 = top): which popup or banner shows first.</param>
     public static FeedItem From(ServerMessage m, bool read, Guid? itemId, int order) =>
@@ -253,7 +257,7 @@ public sealed class NotificationStore
                     return null;
                 }
 
-                if (previous.Type == NotificationTypes.LibraryNew && n.Type == NotificationTypes.LibraryNew && n.Kind == "NewEpisodes" && previous.Kind == n.Kind)
+                if (previous.Type == NotificationTypes.LibraryNew && n.Type == NotificationTypes.LibraryNew && n.Kind is "NewEpisodes" or "NewBooks" && previous.Kind == n.Kind)
                 {
                     Merge(previous, n);
                 }
@@ -453,6 +457,7 @@ public sealed class NotificationStore
     private static void Merge(Notification previous, Notification n)
     {
         n.Count = (previous.Count ?? 1) + (n.Count ?? 1);
+        n.BookUnits = previous.BookUnits != null && n.BookUnits != null ? previous.BookUnits.Union(n.BookUnits).ToList() : null;
         if (previous.SeasonNumber == n.SeasonNumber && previous.EpisodeNumbers != null && n.EpisodeNumbers != null)
         {
             n.EpisodeNumbers = previous.EpisodeNumbers.Union(n.EpisodeNumbers).Order().ToList();

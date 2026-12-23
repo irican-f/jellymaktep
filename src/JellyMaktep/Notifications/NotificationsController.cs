@@ -124,6 +124,7 @@ public sealed partial class NotificationsController : ControllerBase
             SeasonNumber = input.SeasonNumber,
             EpisodeNumbers = input.EpisodeNumbers,
             Count = input.Count,
+            BookUnits = input.BookUnits,
         });
         return new SendResult(sent);
     }
@@ -225,12 +226,15 @@ public sealed partial class SendInput
 
     public int? Count { get; set; }
 
+    public List<string>? BookUnits { get; set; }
+
     /// <summary>Null when fine, else what is wrong.</summary>
     public string? Validate() =>
         Type is not { Length: <= 64 } || !TypePattern().IsMatch(Type) || Type == NotificationTypes.Message ? "Type is a dotted lower-case name such as jellybot.ready (not message)."
         : Name?.Length > 200 ? "Name is at most 200 characters."
         : Kind?.Length > 32 ? "Kind is at most 32 characters."
         : EpisodeNumbers?.Count > 500 ? "EpisodeNumbers has at most 500 numbers."
+        : BookUnits?.Count > 500 || BookUnits?.Any(u => u is not { Length: > 0 and <= 32 }) == true ? "BookUnits has at most 500 labels of 1 to 32 characters."
         : null;
 
     [GeneratedRegex("^[a-z0-9]+(\\.[a-z0-9]+)*$")]

@@ -28,10 +28,11 @@ Ported from Moonbase's notification centre (GPL-3). Verified live on Jellyfin 12
 | `SeriesId` | guid | episodes | Series id |
 | `Name` | string | notifications | Movie or series name (data for the OS notification, not a sentence); for `friend.*` the other user's name |
 | `UserId` | guid | `friend.*` | The other user (see [friends-api.md](friends-api.md)) |
-| `Kind` | string | notifications | `Movie`, `SeasonComplete`, `NewEpisodes` (JellyBot's kinds); `Summary` for a `library.new` burst |
+| `Kind` | string | notifications | `Movie`, `SeasonComplete`, `NewEpisodes`, `NewBooks` (JellyBot's kinds); `Summary` for a `library.new` burst |
 | `SeasonNumber` | int | episodes | When all episodes are in one season |
 | `EpisodeNumbers` | int[] | episodes | Sorted episode numbers of that season |
-| `Count` | int | `library.new` episodes / `Summary` | Number of new episodes; for `Summary` the number of new things |
+| `BookUnits` | string[] | `NewBooks` | Labels of the tomes and chapters that arrived: `T04`, `Ch 1096`, `Ch 43.5`; `ItemId` is the first of them, no `SeriesId`. May be empty (a book without a number) or shorter than `Count` |
+| `Count` | int | `library.new` episodes / `Summary` / `NewBooks` | Number of new episodes; for `Summary` the number of new things |
 | `Title` | string | `message` | Admin title (may be empty) |
 | `Body` | string | `message` | Admin text, Markdown (CommonMark, no images), at most 2000 chars |
 | `Color` | string | `message` | `white`, `green`, `blue`, `yellow`, `red` |
@@ -119,7 +120,7 @@ the stored value.
 - `Type` is required: a dotted lower-case name (`^[a-z0-9]+(\.[a-z0-9]+)*$`, at most 64 chars), not
   `message`. Use `jellybot.ready`.
 - All other fields are optional. Send `ItemId`, and `SeriesId` for episodes: they are the title key.
-- Limits: `Name` 200 chars, `Kind` 32 chars, `EpisodeNumbers` 500 entries.
+- Limits: `Name` 200 chars, `Kind` 32 chars, `EpisodeNumbers` 500 entries, `BookUnits` 500 labels of 1 to 32 chars.
 - `200` `{ "Sent": true }`; `{ "Sent": false }` when dropped by the rule below. `400` bad body, `404`
   unknown user, `401`/`403` without an admin token or API key.
 - The plugin missing gives `404` on this route: JellyBot keeps its own storage then.
@@ -132,7 +133,7 @@ same key arrived for the user less than 24 h ago:
 | `library.new` | `jellybot.ready` | ready replaces it (new id, unread, newest) |
 | `jellybot.ready` | `library.new` | new one dropped (`Sent: false`) |
 | `jellybot.ready` | `jellybot.ready` | replaces it |
-| `library.new` | `library.new` | replaces it; for `NewEpisodes`, `Count` adds up and `EpisodeNumbers` merge (same season) |
+| `library.new` | `library.new` | replaces it; for `NewEpisodes`, `Count` adds up and `EpisodeNumbers` merge (same season), and so do `BookUnits` for `NewBooks` |
 
 ## Admin messages (admin token: `RequiresElevation`)
 
