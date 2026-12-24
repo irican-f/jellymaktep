@@ -11,7 +11,7 @@ For any signed-in user. An API key alone is nobody: `401`. Always `Cache-Control
 { "Configured": true, "Url": "https://jellybot.example.com", "AccessTokenId": "made-up-id", "AccessToken": "made-up-token" }
 ```
 
-- `Url`: http(s), no trailing slash, no query.
+- `Url`: http(s), no trailing slash, no query. With access tokens: https only.
 - `AccessTokenId` and `AccessToken` come together or not at all. The app sends them as `P-Access-Token-Id` and
   `P-Access-Token`, only to the host and scheme of `Url`.
 - Not set: `{ "Configured": false }`. The app then shows nothing about JellyBot.

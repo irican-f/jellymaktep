@@ -64,6 +64,7 @@ public sealed class JellyBotTests : IDisposable
     [InlineData("ftp://bot.example", null, null)]
     [InlineData("https://me:secret@bot.example", null, null)]
     [InlineData("https://bot.example?x=1", null, null)]
+    [InlineData("http://bot.example", "made-up-id", "made-up-token")]
     [InlineData("https://bot.example", "made-up-id", null)]
     [InlineData("https://bot.example", null, "made-up-token")]
     [InlineData("https://bot.example", "made-up-id", "made up\ntoken")]
@@ -75,6 +76,18 @@ public sealed class JellyBotTests : IDisposable
         Assert.DoesNotContain("made", refusal);
         Assert.DoesNotContain("secret", refusal);
         Assert.False(File.Exists(FilePath));
+    }
+
+    [Fact]
+    public void Tokens_never_go_over_plain_http_the_kept_ones_neither()
+    {
+        var store = new JellyBotStore(FilePath);
+        Assert.Null(store.Save(new() { Url = "http://192.168.1.2:5000" }));
+        store.Save(new() { Url = "https://bot.example", AccessTokenId = "made-up-id", AccessToken = "made-up-token" });
+
+        Assert.Contains("https://", store.Save(new() { Url = "http://bot.example" }));
+        Assert.Equal("https://bot.example", store.Load().Url);
+        Assert.Null(store.Save(new() { Url = "http://bot.example", AccessTokenId = "", AccessToken = "" }));
     }
 
     [Fact]

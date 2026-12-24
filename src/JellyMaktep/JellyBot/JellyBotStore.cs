@@ -52,6 +52,11 @@ public sealed class JellyBotStore(string path)
                 return "The access token and its id go together: give both, or neither.";
             }
 
+            if (id != null && uri.Scheme != "https")
+            {
+                return "With an access token the address must start with https://, or anyone in between could read the token. Use https, or clear the token.";
+            }
+
             if ($"{id}{token}".Any(c => c is <= ' ' or > '~'))
             {
                 return "The access token or its id has a character that can not be sent in a header.";
