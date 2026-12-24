@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.1.0.0",
+        "changelog": "See https://github.com/irican-f/jellymaktep/releases",
+        "targetAbi": "12.1.0.0",
+        "sourceUrl": "https://github.com/irican-f/jellymaktep/releases/download/v1.1.0/JellyMaktep-1.1.0.0.zip",
+        "checksum": "EC7BAC15EBBED1A416174AC67C136606",
+        "timestamp": "2026-12-24T17:38:56Z"
+      },
+      {
         "version": "1.0.2.0",
         "changelog": "See https://github.com/irican-f/jellymaktep/releases",
         "targetAbi": "12.1.0.0",
