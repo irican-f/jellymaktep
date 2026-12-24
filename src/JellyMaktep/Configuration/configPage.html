@@ -6,7 +6,7 @@
     <title>JellyMaktep</title>
 </head>
 <body>
-<div id="JellyMaktepConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-textarea">
+<div id="JellyMaktepConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-textarea,emby-checkbox">
     <div data-role="content">
         <div class="content-primary">
             <div class="verticalSection">
@@ -101,6 +101,33 @@
                     <input type="text" id="BroadcastMessageText" is="emby-input" maxlength="500" />
                 </div>
                 <button is="emby-button" type="button" id="BroadcastMessageBtn" class="raised"><span>Send Message</span></button>
+            </div>
+
+            <div class="verticalSection">
+                <h2 class="sectionTitle">JellyBot</h2>
+                <div class="fieldDescription" style="margin-bottom:0.8em;">
+                    Cine Maktep asks this server for JellyBot's address and access token once a user is signed in. Without an
+                    address, the app shows nothing about JellyBot.
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="JellyBotUrl">Address</label>
+                    <input type="url" id="JellyBotUrl" is="emby-input" autocomplete="off" placeholder="https://jellybot.example.com" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="JellyBotTokenId">Access token id</label>
+                    <input type="text" id="JellyBotTokenId" is="emby-input" autocomplete="off" spellcheck="false" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="JellyBotToken">Access token</label>
+                    <input type="password" id="JellyBotToken" is="emby-input" autocomplete="new-password" />
+                    <div class="fieldDescription">For the gate in front of JellyBot (Pangolin). A saved token is never shown: leave both fields empty to keep it, fill both to replace it. Every signed-in user of the app receives it.</div>
+                </div>
+                <label class="checkboxContainer" id="JellyBotClearRow" style="display:none;">
+                    <input type="checkbox" id="JellyBotClear" is="emby-checkbox" />
+                    <span>Remove the saved access token</span>
+                </label>
+                <button is="emby-button" type="button" id="JellyBotSaveBtn" class="raised button-submit"><span>Save JellyBot</span></button>
+                <div id="JellyBotResult" class="fieldDescription" style="margin-top:0.8em;"></div>
             </div>
         </div>
     </div>
@@ -265,7 +292,40 @@
                 });
             });
 
+            function showJellyBot(saved) {
+                $('JellyBotUrl').value = (saved && saved.Url) || '';
+                ['JellyBotTokenId', 'JellyBotToken'].forEach(function (id) {
+                    $(id).value = '';
+                    $(id).placeholder = saved && saved.HasTokens ? '••••••••  (saved)' : '';
+                });
+                $('JellyBotClear').checked = false;
+                $('JellyBotClearRow').style.display = saved && saved.HasTokens ? '' : 'none';
+            }
+
+            function loadJellyBot() { return call('GET', 'Admin/JellyBot').then(showJellyBot); }
+
+            function sayJellyBot(text, error) {
+                $('JellyBotResult').textContent = text;
+                $('JellyBotResult').style.color = error ? '#d9534f' : '';
+            }
+
+            $('JellyBotSaveBtn').addEventListener('click', function () {
+                var clear = $('JellyBotClear').checked;
+                var id = $('JellyBotTokenId').value.trim();
+                var token = $('JellyBotToken').value.trim();
+                // Left out: the server keeps what it has.
+                var body = { Url: $('JellyBotUrl').value.trim() };
+                if (clear || id) { body.AccessTokenId = clear ? '' : id; }
+                if (clear || token) { body.AccessToken = clear ? '' : token; }
+                call('PUT', 'Admin/JellyBot', body).then(function () {
+                    sayJellyBot('Saved.');
+                    return loadJellyBot();
+                }, function () { sayJellyBot('Not saved: the address must start with http:// or https://, and the token and its id go together.', true); });
+            });
+
             page.addEventListener('pageshow', function () {
+                sayJellyBot('');
+                loadJellyBot();
                 ApiClient.getUsers().then(function (users) {
                     $('MessageTargets').innerHTML = (users || []).map(function (u) {
                         return '<option value="' + esc(u.Id) + '">' + esc(u.Name) + '</option>';

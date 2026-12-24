@@ -1,5 +1,6 @@
 using Jellyfin.Data.Events.Users;
 using JellyMaktep.Friends;
+using JellyMaktep.JellyBot;
 using JellyMaktep.Moonbase;
 using JellyMaktep.Notifications;
 using JellyMaktep.Prefs;
@@ -29,7 +30,7 @@ public class Plugin : BasePlugin<BasePluginConfiguration>, IHasWebPages
 
     public override Guid Id => Guid.Parse("5b0f3c7e-2a4d-4e19-9c61-8d3e7f1a2b45");
 
-    /// <summary>The dashboard page: server messages.</summary>
+    /// <summary>The dashboard page: server messages, JellyBot's address.</summary>
     public IEnumerable<PluginPageInfo> GetPages() =>
         [new PluginPageInfo { Name = Name, EmbeddedResourcePath = GetType().Namespace + ".Configuration.configPage.html" }];
 }
@@ -48,6 +49,8 @@ public class ServiceRegistrator : IPluginServiceRegistrator
             sp.GetRequiredService<IApplicationPaths>().PluginConfigurationsPath, "JellyMaktep", "prefs")));
         serviceCollection.AddSingleton(sp => new FriendStore(Path.Combine(
             sp.GetRequiredService<IApplicationPaths>().PluginConfigurationsPath, "JellyMaktep", "friends")));
+        serviceCollection.AddSingleton(sp => new JellyBotStore(Path.Combine(
+            sp.GetRequiredService<IApplicationPaths>().PluginConfigurationsPath, "JellyMaktep", "jellybot.json")));
         serviceCollection.AddSingleton<NotificationCenter>();
         serviceCollection.AddHostedService<NewMediaNotifier>();
         serviceCollection.AddSingleton<MoonbaseRatingSources>();

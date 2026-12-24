@@ -19,6 +19,9 @@ public sealed class NotificationCenter : IDisposable
     /// <summary>The GeneralCommand name of the live signal.</summary>
     public const string SignalName = "JellyMaktepNotifications";
 
+    /// <summary>The GeneralCommand name that tells the app to ask for JellyBot's settings again.</summary>
+    public const string JellyBotSignalName = "JellyMaktepJellyBot";
+
     private static readonly TimeSpan StartCheckInterval = TimeSpan.FromSeconds(30);
 
     private readonly NotificationStore _store;
@@ -63,6 +66,9 @@ public sealed class NotificationCenter : IDisposable
         }
     }
 
+    /// <summary>Tells every open session that JellyBot's settings changed, without saying what they are.</summary>
+    public void JellyBotChanged() => Signal(_users.GetUsers().Select(u => u.Id).ToList(), new LiveSignal(JellyBotSignalName, []));
+
     private void SignalStartedMessages()
     {
         try
@@ -88,14 +94,16 @@ public sealed class NotificationCenter : IDisposable
 
     // A GeneralCommand with our own name: Jellyfin delivers it to every websocket session of the
     // users; clients that don't know the name ignore it. The app then pulls the feed.
-    private void Signal(List<Guid> userIds, string reason)
+    private void Signal(List<Guid> userIds, string reason) =>
+        Signal(userIds, new LiveSignal(SignalName, new Dictionary<string, string> { ["Reason"] = reason }));
+
+    private void Signal(List<Guid> userIds, LiveSignal data)
     {
         if (userIds.Count == 0)
         {
             return;
         }
 
-        var data = new LiveSignal(SignalName, new Dictionary<string, string> { ["Reason"] = reason });
         _ = _sessions.SendMessageToUserSessions(userIds, SessionMessageType.GeneralCommand, data, CancellationToken.None)
             .ContinueWith(t => _logger.LogWarning(t.Exception, "notify: live signal failed"), TaskContinuationOptions.OnlyOnFaulted);
     }

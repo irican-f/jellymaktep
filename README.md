@@ -36,6 +36,11 @@ clears it. The comment never leaves the plugin.
 - Per-user preferences (hide anime filler per series): [docs/prefs-api.md](docs/prefs-api.md).
 - Which titles of an outside list are on the server: [docs/library-lookup-api.md](docs/library-lookup-api.md).
 
+## JellyBot's address
+
+Dashboard → Plugins → JellyMaktep → JellyBot: the address and the access token of the gate in front of it. The app gets
+them from here once a user is signed in, and bundles none: [docs/jellybot-api.md](docs/jellybot-api.md).
+
 ## Moonbase rating sources
 
 Scheduled task **Moonbase rating sources** (Dashboard → Scheduled tasks → JellyMaktep, every hour, and right
